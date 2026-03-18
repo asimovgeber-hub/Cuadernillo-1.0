@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cuadernillo — Imposición de páginas</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300;0,700;1,300;1,700&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0e0d0b; --surface: #181714; --border: #2a2825;
+  --text: #e8e2d6; --muted: #6b6560;
+  --accent: #d4915a; --accent2: #7fbba3;
+}
+body {
+  background: var(--bg); color: var(--text);
+  font-family: 'DM Mono', monospace;
+  min-height: 100vh; display: flex; flex-direction: column;
+  align-items: center; padding: 64px 24px 100px;
+}
+body::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(212,145,90,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(212,145,90,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.wrap { width: 100%; max-width: 580px; position: relative; z-index: 1; }
+
+header { margin-bottom: 52px; }
+.eyebrow { font-size: 10px; letter-spacing:.25em; text-transform:uppercase; color:var(--accent); margin-bottom:16px; }
+h1 { font-family:'Fraunces',serif; font-size:clamp(48px,11vw,76px); font-weight:700; line-height:.9; letter-spacing:-.03em; }
+h1 em { font-style:italic; font-weight:300; color:var(--accent); }
+.tagline { margin-top:20px; font-size:11px; color:var(--muted); line-height:1.8; max-width:420px; border-left:2px solid var(--border); padding-left:16px; }
+
+.drop-zone {
+  position:relative; border:1.5px dashed var(--border); background:var(--surface);
+  border-radius:6px; padding:52px 32px; text-align:center; cursor:pointer;
+  transition:all .25s ease; margin-bottom:20px; overflow:hidden;
+}
+.drop-zone::after {
+  content:''; position:absolute; inset:0;
+  background:radial-gradient(ellipse at center, rgba(212,145,90,0.05) 0%, transparent 70%);
+  opacity:0; transition:opacity .25s;
+}
+.drop-zone:hover::after,.drop-zone.drag-over::after { opacity:1; }
+.drop-zone:hover,.drop-zone.drag-over { border-color:var(--accent); border-style:solid; }
+.drop-zone input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+.drop-zone.has-file { border-style:solid; border-color:var(--accent2); }
+.drop-icon { font-size:36px; display:block; margin-bottom:14px; }
+.drop-main { font-family:'Fraunces',serif; font-size:18px; font-weight:300; font-style:italic; color:var(--text); margin-bottom:6px; }
+.drop-sub { font-size:10px; color:var(--muted); letter-spacing:.1em; }
+.file-info { font-family:'Fraunces',serif; font-size:17px; font-style:italic; color:var(--accent2); word-break:break-all; }
+
+.btn {
+  width:100%; background:var(--accent); color:#0e0d0b; border:none;
+  padding:18px 32px; font-family:'Fraunces',serif; font-size:19px; font-weight:700;
+  cursor:pointer; border-radius:5px; transition:all .2s ease;
+  display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:20px;
+}
+.btn:hover:not(:disabled) { background:#e0a070; transform:translateY(-2px); box-shadow:0 8px 24px rgba(212,145,90,.3); }
+.btn:disabled { background:var(--border); color:var(--muted); cursor:not-allowed; transform:none; box-shadow:none; }
+
+.progress-area { display:none; margin-bottom:20px; }
+.progress-area.show { display:block; }
+.prog-track { background:var(--border); border-radius:2px; height:2px; overflow:hidden; margin-bottom:10px; }
+.prog-fill { height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); border-radius:2px; width:0%; transition:width .4s ease; }
+.prog-label { font-size:10px; color:var(--muted); text-align:center; letter-spacing:.08em; }
+
+.error-box { display:none; background:rgba(180,60,60,.12); border:1px solid rgba(180,60,60,.3); border-radius:5px; padding:14px 18px; font-size:11px; color:#e07070; margin-bottom:20px; line-height:1.6; white-space:pre-line; }
+.error-box.show { display:block; }
+
+.result-box { display:none; background:var(--surface); border:1.5px solid var(--accent2); border-radius:6px; padding:28px; margin-bottom:20px; }
+.result-box.show { display:block; }
+.result-title { font-family:'Fraunces',serif; font-size:22px; font-style:italic; font-weight:300; color:var(--accent2); margin-bottom:20px; }
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:24px; }
+.stat { background:var(--bg); border-radius:4px; padding:14px 16px; border-left:2px solid var(--accent); }
+.stat-n { font-family:'Fraunces',serif; font-size:28px; font-weight:700; display:block; color:var(--text); }
+.stat-l { font-size:9px; letter-spacing:.15em; text-transform:uppercase; color:var(--muted); display:block; margin-top:2px; }
+.btn-dl {
+  width:100%; background:transparent; color:var(--accent2); border:1.5px solid var(--accent2);
+  padding:15px 24px; font-family:'Fraunces',serif; font-size:17px; font-style:italic;
+  cursor:pointer; border-radius:4px; transition:all .2s ease;
+  text-decoration:none; display:flex; align-items:center; justify-content:center; gap:8px;
+}
+.btn-dl:hover { background:var(--accent2); color:#0e0d0b; }
+
+/* how */
+.how { margin-top:48px; border-top:1px solid var(--border); padding-top:32px; }
+.how-title { font-family:'Fraunces',serif; font-size:12px; font-style:italic; color:var(--muted); margin-bottom:24px; letter-spacing:.05em; }
+.diagram { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:24px; margin-bottom:24px; }
+.diagram-title { font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--accent); margin-bottom:20px; }
+.sheet-demo { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+.sheet-wrap { display:flex; flex-direction:column; align-items:center; gap:6px; }
+.sheet-label { font-size:9px; color:var(--muted); letter-spacing:.08em; text-align:center; line-height:1.5; }
+/* portrait sheet */
+.sheet { width:52px; height:74px; border:1px solid var(--border); border-radius:2px; overflow:hidden; display:flex; flex-direction:column; }
+.half { flex:1; display:flex; align-items:center; justify-content:center; font-size:8px; font-weight:bold; }
+.half:first-child { border-bottom:1px dashed rgba(212,145,90,0.4); }
+/* left sheet: both pages read rotated left */
+.sheet.left .half { background:rgba(212,145,90,0.07); color:var(--accent); transform:rotate(90deg); }
+/* right sheet: both pages read rotated right */
+.sheet.right .half { background:rgba(127,187,163,0.07); color:var(--accent2); transform:rotate(-90deg); }
+.cut-line { font-size:8px; color:rgba(212,145,90,0.5); letter-spacing:.08em; }
+
+.steps { display:flex; flex-direction:column; gap:12px; }
+.step { display:flex; gap:14px; }
+.step-n { font-size:9px; color:var(--accent); width:20px; flex-shrink:0; margin-top:2px; letter-spacing:.1em; }
+.step-t { font-size:11px; color:var(--muted); line-height:1.7; }
+.step-t strong { color:var(--text); }
+
+@keyframes spin { to { transform:rotate(360deg); } }
+.spin { width:18px; height:18px; border:2px solid rgba(14,13,11,.3); border-top-color:#0e0d0b; border-radius:50%; animation:spin .7s linear infinite; display:none; flex-shrink:0; }
+.spin.show { display:block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">Herramienta de impresión</p>
+    <h1>Cuader<em>nillo</em></h1>
+    <p class="tagline">
+      Ordena automáticamente las páginas de cualquier PDF para imprimir en vertical, cortar por la mitad y encuadernar. Sin instalaciones — funciona directo en el navegador.
+    </p>
+  </header>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".pdf">
+    <span class="drop-icon" id="dropIcon">📄</span>
+    <p class="drop-main" id="dropMain">Arrastra tu PDF aquí</p>
+    <p class="drop-sub" id="dropSub">o haz clic para elegir el archivo</p>
+  </div>
+
+  <button class="btn" id="btnProcess" disabled>
+    <div class="spin" id="spinner"></div>
+    <span id="btnLabel">Selecciona un PDF primero</span>
+  </button>
+
+  <div class="progress-area" id="progArea">
+    <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+    <p class="prog-label" id="progLabel">Procesando…</p>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+
+  <div class="result-box" id="resultBox">
+    <p class="result-title">✓ Cuadernillo listo</p>
+    <div class="stats">
+      <div class="stat"><span class="stat-n" id="sOrig">—</span><span class="stat-l">Páginas originales</span></div>
+      <div class="stat"><span class="stat-n" id="sOut">—</span><span class="stat-l">Hojas de salida</span></div>
+      <div class="stat"><span class="stat-n" id="sTotal">—</span><span class="stat-l">Páginas totales</span></div>
+    </div>
+    <a class="btn-dl" id="btnDl" href="#" download>↓ Descargar cuadernillo PDF</a>
+  </div>
+
+  <div class="how">
+    <p class="how-title">¿Cómo queda cada hoja?</p>
+    <div class="diagram">
+      <p class="diagram-title">Rotación por hoja — alternando izquierda / derecha</p>
+      <div class="sheet-demo">
+
+        <div class="sheet-wrap">
+          <div class="sheet left">
+            <div class="half">pág 1</div>
+            <div class="half">pág 3</div>
+          </div>
+          <div class="cut-line">— cortar —</div>
+          <div class="sheet-label">Hoja 1<br>← izquierda</div>
+        </div>
+
+        <div class="sheet-wrap">
+          <div class="sheet right">
+            <div class="half">pág 2</div>
+            <div class="half">pág 4</div>
+          </div>
+          <div class="cut-line">— cortar —</div>
+          <div class="sheet-label">Hoja 2<br>derecha →</div>
+        </div>
+
+        <div class="sheet-wrap">
+          <div class="sheet left">
+            <div class="half">pág 5</div>
+            <div class="half">pág 7</div>
+          </div>
+          <div class="cut-line">— cortar —</div>
+          <div class="sheet-label">Hoja 3<br>← izquierda</div>
+        </div>
+
+        <div class="sheet-wrap">
+          <div class="sheet right">
+            <div class="half">pág 6</div>
+            <div class="half">pág 8</div>
+          </div>
+          <div class="cut-line">— cortar —</div>
+          <div class="sheet-label">Hoja 4<br>derecha →</div>
+        </div>
+
+        <div style="align-self:center;font-size:9px;color:var(--muted);font-style:italic">…etc.</div>
+      </div>
+    </div>
+
+    <div class="steps">
+      <div class="step">
+        <span class="step-n">01</span>
+        <p class="step-t">Sube tu PDF con las páginas en <strong>orden normal</strong> (1, 2, 3…).</p>
+      </div>
+      <div class="step">
+        <span class="step-n">02</span>
+        <p class="step-t">Las hojas impares (1ª, 3ª, 5ª…) quedan <strong>rotadas hacia la izquierda</strong>. Las hojas pares (2ª, 4ª, 6ª…) quedan <strong>rotadas hacia la derecha</strong>. Ambas páginas de una misma hoja comparten la misma rotación.</p>
+      </div>
+      <div class="step">
+        <span class="step-n">03</span>
+        <p class="step-t">Imprime, <strong>corta por la línea horizontal central</strong> y ordena las piezas. ¡Listo!</p>
+      </div>
+      <div class="step">
+        <span class="step-n">→</span>
+        <p class="step-t">Si el total no es múltiplo de 4, se añaden <strong>páginas en blanco</strong> automáticamente.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let file = null, dlUrl = null;
+
+const dropZone   = document.getElementById('dropZone');
+const fileInput  = document.getElementById('fileInput');
+const dropIcon   = document.getElementById('dropIcon');
+const dropMain   = document.getElementById('dropMain');
+const dropSub    = document.getElementById('dropSub');
+const btnProcess = document.getElementById('btnProcess');
+const btnLabel   = document.getElementById('btnLabel');
+const spinner    = document.getElementById('spinner');
+const progArea   = document.getElementById('progArea');
+const progFill   = document.getElementById('progFill');
+const progLabel  = document.getElementById('progLabel');
+const errorBox   = document.getElementById('errorBox');
+const resultBox  = document.getElementById('resultBox');
+const btnDl      = document.getElementById('btnDl');
+const sOrig      = document.getElementById('sOrig');
+const sOut       = document.getElementById('sOut');
+const sTotal     = document.getElementById('sTotal');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f?.type === 'application/pdf') setFile(f);
+  else showError('Por favor selecciona un archivo .pdf válido.');
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) setFile(e.target.files[0]); });
+
+function setFile(f) {
+  file = f;
+  dropZone.classList.add('has-file');
+  dropIcon.textContent = '📖';
+  const name = f.name.length > 45 ? f.name.slice(0,42)+'…' : f.name;
+  dropMain.innerHTML = `<span class="file-info">${name}</span>`;
+  dropSub.textContent = `${(f.size/1024/1024).toFixed(2)} MB · clic para cambiar`;
+  btnProcess.disabled = false;
+  btnLabel.textContent = 'Organizar páginas';
+  errorBox.classList.remove('show');
+  resultBox.classList.remove('show');
+  if (dlUrl) { URL.revokeObjectURL(dlUrl); dlUrl = null; }
+}
+
+// ── Imposition order ─────────────────────────────────────────────────────────
+// Group of 4 → 2 output sheets:
+//   Sheet 1 (odd):  pages [a, c] — BOTH rotated LEFT  (90° CCW)
+//   Sheet 2 (even): pages [b, d] — BOTH rotated RIGHT (90° CW)
+// Alternates: L R L R L R ...
+
+function buildOrder(totalPadded) {
+  const sheets = [];
+  for (let k = 0; k < totalPadded / 4; k++) {
+    const a = 4*k+1, b = 4*k+2, c = 4*k+3, d = 4*k+4;
+    sheets.push({ pages: [a, c], dir: 'right' }); // odd pages  (1,3 / 5,7…) → left
+    sheets.push({ pages: [b, d], dir: 'left'  }); // even pages (2,4 / 6,8…) → right
+  }
+  return sheets;
+}
+
+btnProcess.addEventListener('click', async () => {
+  if (!file) return;
+
+  btnProcess.disabled = true;
+  spinner.classList.add('show');
+  btnLabel.textContent = 'Procesando…';
+  progArea.classList.add('show');
+  resultBox.classList.remove('show');
+  errorBox.classList.remove('show');
+  setProgress(5, 'Leyendo el PDF…');
+
+  try {
+    const buf = await file.arrayBuffer();
+    setProgress(15, 'Analizando páginas…');
+
+    const srcDoc = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
+    const srcCount = srcDoc.getPageCount();
+    const padded = Math.ceil(srcCount / 4) * 4;
+
+    setProgress(25, `${srcCount} páginas detectadas → total ${padded}…`);
+
+    const firstPg = srcDoc.getPage(0);
+    const pw = firstPg.getWidth();
+    const ph = firstPg.getHeight();
+
+    // Output page: vertical (portrait)
+    // A rotated source page (pw×ph rotated 90°) occupies ph wide × pw tall
+    // Two such pages stacked: outW = ph, outH = pw * 2
+    const outW = ph;
+    const outH = pw * 2;
+
+    const outDoc = await PDFLib.PDFDocument.create();
+    setProgress(35, 'Incorporando páginas…');
+    const allIdx = Array.from({ length: srcCount }, (_, i) => i);
+    const embedded = await outDoc.embedPdf(srcDoc, allIdx);
+
+    const sheets = buildOrder(padded);
+    const step = 55 / sheets.length;
+    let prog = 35;
+
+    for (let i = 0; i < sheets.length; i++) {
+      const { pages: [T, B], dir } = sheets[i];
+      const pg = outDoc.addPage([outW, outH]);
+
+      if (dir === 'left') {
+        // ── Both pages rotated 90° CCW (left) ──────────────────────────────
+        // For CCW rotation in pdf-lib: the origin moves to (pw, 0) relative
+        // to placement. Place top page in upper half, bottom in lower half.
+        //
+        // Top half   (y: pw … pw*2): rotated CCW → anchor at (ph, pw*2) ... 
+        // Actually let's think carefully:
+        // pdf-lib drawPage with rotate(90) = CCW:
+        //   The page is rotated around its bottom-left corner.
+        //   Original size pw×ph. After 90° CCW: occupies ph wide, pw tall.
+        //   To place it in the TOP half (y from pw to pw*2):
+        //     x = ph (= outW), y = pw   → the anchor is top-right of original
+        //
+        // Top half (upper part of output, y: pw to pw*2):
+        if (T >= 1 && T <= srcCount) {
+          pg.drawPage(embedded[T - 1], {
+            x: ph,   // = outW
+            y: pw,   // bottom of top half
+            width:  pw,
+            height: ph,
+            rotate: PDFLib.degrees(90)
+          });
+        }
+        // Bottom half (lower part, y: 0 to pw):
+        if (B >= 1 && B <= srcCount) {
+          pg.drawPage(embedded[B - 1], {
+            x: ph,
+            y: 0,
+            width:  pw,
+            height: ph,
+            rotate: PDFLib.degrees(90)
+          });
+        }
+
+      } else {
+        // ── Both pages rotated 90° CW (right) ──────────────────────────────
+        // pdf-lib drawPage with rotate(-90) = CW:
+        //   Anchor moves to (0, ph) relative to placement.
+        //   To place in TOP half (y: pw to pw*2):
+        //     x = 0, y = pw + ph  → but y+ph must = pw*2, so y = pw
+        //
+        // Top half:
+        if (T >= 1 && T <= srcCount) {
+          pg.drawPage(embedded[T - 1], {
+            x: 0,
+            y: pw * 2,   // = outH, correct anchor for CW top half
+            width:  pw,
+            height: ph,
+            rotate: PDFLib.degrees(-90)
+          });
+        }
+        // Bottom half (y: 0 to pw):
+        if (B >= 1 && B <= srcCount) {
+          pg.drawPage(embedded[B - 1], {
+            x: 0,
+            y: pw,       // correct anchor for CW bottom half
+            width:  pw,
+            height: ph,
+            rotate: PDFLib.degrees(-90)
+          });
+        }
+      }
+
+      prog += step;
+      setProgress(Math.min(90, Math.round(prog)), `Componiendo hoja ${i+1} de ${sheets.length}…`);
+    }
+
+    setProgress(95, 'Guardando PDF final…');
+    const bytes = await outDoc.save();
+    setProgress(100, '¡Listo!');
+
+    if (dlUrl) URL.revokeObjectURL(dlUrl);
+    dlUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const base = file.name.replace(/\.pdf$/i, '');
+    btnDl.href = dlUrl;
+    btnDl.download = `${base}_cuadernillo.pdf`;
+
+    sOrig.textContent  = srcCount;
+    sOut.textContent   = sheets.length;
+    sTotal.textContent = padded;
+
+    setTimeout(() => {
+      progArea.classList.remove('show');
+      resultBox.classList.add('show');
+    }, 500);
+
+  } catch (err) {
+    console.error(err);
+    showError(`Error: ${err.message || err}\n\nVerifica que el PDF no esté protegido con contraseña.`);
+    progArea.classList.remove('show');
+  }
+
+  btnProcess.disabled = false;
+  spinner.classList.remove('show');
+  btnLabel.textContent = 'Organizar páginas';
+});
+
+function setProgress(pct, text) {
+  progFill.style.width = pct + '%';
+  progLabel.textContent = text;
+}
+function showError(msg) {
+  errorBox.textContent = msg;
+  errorBox.classList.add('show');
+}
+</script>
+</body>
+</html>
